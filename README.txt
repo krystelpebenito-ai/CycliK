@@ -1,4 +1,6 @@
-MY WELLNESS JOURNAL 1.1.3
+CycliK 1.2.1
+Wellness comes full circle.
+Personal hormone, cycle & wellness journal
 Upload the six app files to your GitHub Pages repository root. Open the HTTPS URL in Safari and use Share > Add to Home Screen. If updating, back up first and close/reopen after deployment. Do not upload your backups to GitHub.
 Settings: enter prescribed doses and effective date; customize symptoms; save reminder times and export each recurring calendar event. If iPhone cannot import the .ics file, manually create daily repeating Calendar or Reminders alerts. Verify alerts independently. Default times are examples, not medical instructions.
 Calendar: select each period day and explicitly mark the first day of each new period. Cycle trends use those starts, not inferred bleeding runs. For old records, mark starts manually.
@@ -9,3 +11,7 @@ Version 1.1.1: Removed Not recorded and Not prescribed dropdown choices. Unselec
 Version 1.1.2: New entries default to No bleeding for bleeding type and Taken for both medications. Verify medication status before saving. Existing entries retain their original values.
 
 Version 1.1.3: New entries default to None for bleeding amount. Existing entries retain their original values.
+
+Version 1.2.0: Branding and icons updated. Keep the same repository URL and storage keys. Existing iOS home screen icons may retain old branding. Back up before any reinstall.
+
+Version 1.2.1: K Orbit icon update; app functionality and storage unchanged.
