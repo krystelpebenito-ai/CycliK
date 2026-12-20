@@ -1,4 +1,4 @@
-CycliK 1.3.0
+CycliK 1.3.2
 Wellness comes full circle.
 Personal hormone, cycle & wellness journal
 Upload the six app files to your GitHub Pages repository root. Open the HTTPS URL in Safari and use Share > Add to Home Screen. If updating, back up first and close/reopen after deployment. Do not upload your backups to GitHub.
@@ -21,3 +21,7 @@ Trends: select a calendar month, swipe horizontally across the graph, tap legend
 PDF: tap Create PDF report, then Download PDF, Share / Save to Files (if supported), or Open PDF in a new tab. The local PDF includes the monthly chart (visible series), notes and all-time cycle/dose history. Use the viewer's Share or Print functions if desired. PDF pages are images, not searchable text. Keep reports and backup files private. No network or external PDF service is used.
 
 Graph-only PDF: tap Create graph PDF in Trends. This landscape PDF contains the selected month’s daily chart, visible symptom legend and full dated notes. The separate monthly report PDF also includes the monthly summary and all-time cycle/dose history.
+
+Version 1.3.1: Heatmap and Line graph views in Trends. Heatmap is the default overview; Line graph initially shows up to three active symptoms. Choose symptoms opens the selector, where Select all, Clear all and individual checkboxes filter either view independently. Last view and each selection are remembered on this device under a separate preference key (not in journal backups). Swipe horizontally to see all days; heatmap row labels remain visible. Numbers 0–3 identify severity; dash = missing, not zero. Both views retain period, bleeding and note markers. Create heatmap PDF or Create line graph PDF, then use Download PDF or Share / Save to Files. Full report PDF uses the active chart too. Longer heatmaps split by symptom rows across landscape pages; full notes are included. Existing journal and passkey storage keys remain unchanged. Back up before uploading index.html, app.js and sw.js together.
+
+Version 1.3.2: Heatmap severity cells and colour legends no longer display numbers or letters. White outlined cells denote missing data. The single Period row uses the bleeding amount colours, including spotting outside a period. Pink date headings still identify period days; an outline identifies a recorded first day. Notes markers are unchanged. Both heatmap PDF exports match the new design. Line graph, journal records, passkey and trend preferences are unchanged. Back up before uploading index.html, app.js and sw.js together.

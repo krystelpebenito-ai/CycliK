@@ -23,8 +23,24 @@ function cycles(){let groups=[];for(let d of dates().filter(d=>db.entries[d].per
 function calendar(){let y=month.getFullYear(),m=month.getMonth(),offset=new Date(y,m,1).getDay(),count=new Date(y,m+1,0).getDate();return `<section><div class="sym"><button onclick="shift(-1)">‹</button><h2>${month.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</h2><button onclick="shift(1)">›</button></div><div class="calendar">${['Su','Mo','Tu','We','Th','Fr','Sa'].map(x=>`<small>${x}</small>`).join('')}${'<span></span>'.repeat(offset)}${Array.from({length:count},(_,i)=>{let d=dateKey(new Date(y,m,i+1)),e=db.entries[d],b=e?.bleed||'',colors={'Spotting':'#f3dce5','Light':'#eac0d0','Moderate':'#d99ab2','Heavy':'#b96b8b','Very heavy':'#954263'};return `<button style="background:${colors[b]||'#eee9f2'};color:${['Heavy','Very heavy'].includes(b)?'white':'#302b39'}" onclick="openDay('${d}')">${i+1}<small style="color:inherit">${e?.period==='Period'?'P ':''}${b&&b!=='None'?b==='Very heavy'?'VH':b[0]:e?'•':''}</small></button>`}).join('')}</div><p><small>P = period; S = spotting; L = light; M = moderate; H = heavy; VH = very heavy. Tap any day to edit.</small></p></section><section><h2>Recorded period runs</h2>${cycles().reverse().map(g=>`<p>${g.start} to ${g.end} · ${g.days} recorded day(s)</p>`).join('')||'<p>No period days recorded yet.</p>'}<small>Missing days can split a period into separate runs. Use explicit period starts for cycle lengths.</small></section>`}
 function shift(n){month=new Date(month.getFullYear(),month.getMonth()+n,1);render()}
 function history(){return `<section><h2>Saved entries</h2>${dates().reverse().map(d=>`<div class="entry"><div><b>${d}</b><br><small>${esc(db.entries[d].bleed||'Bleeding not recorded')} · ${esc(db.entries[d].notes||'')}</small></div><button onclick="openDay('${d}')">Edit</button></div>`).join('')||'No entries yet.'}</section>`}
-/* v1.3.0: all chart/report data is derived from saved records, never written back. */
-let trendMonth=dateKey().slice(0,7), hiddenSeries=new Set(), selectedNote=null, reportFile=null, reportURL=null, reportGeneration=0;
+/* v1.3.1: chart preferences use a separate key; journal data is read-only in Trends. */
+const TREND_PREF='cyclik-trend-preferences-v1';
+let trendMonth=dateKey().slice(0,7), trendView='heatmap', selectedNote=null, reportFile=null, reportURL=null, reportGeneration=0;
+const initialLine=new Set(db.settings.symptoms.filter(s=>!s.hidden).slice(0,3).map(s=>s.id));
+let trendHidden={heatmap:new Set(),line:new Set(db.settings.symptoms.filter(s=>!initialLine.has(s.id)).map(s=>s.id))},selectorOpen={heatmap:false,line:true};
+try{
+  const prefs=JSON.parse(localStorage.getItem(TREND_PREF)||'null');
+  if(prefs){
+    if(['heatmap','line'].includes(prefs.view))trendView=prefs.view;
+    for(const view of ['heatmap','line'])if(Array.isArray(prefs.hidden?.[view]))trendHidden[view]=new Set(prefs.hidden[view].filter(x=>Number.isInteger(x)&&x>=0&&x<1000));
+  }
+}catch(e){}
+function saveTrendPrefs(){try{localStorage.setItem(TREND_PREF,JSON.stringify({view:trendView,hidden:{heatmap:[...trendHidden.heatmap],line:[...trendHidden.line]}}))}catch(e){}}
+function setTrendView(view){if(!['heatmap','line'].includes(view)||view===trendView)return;trendView=view;selectedNote=null;saveTrendPrefs();render()}
+function toggleSelector(){selectorOpen[trendView]=!selectorOpen[trendView];redrawTrend()}
+function redrawTrend(){const scroll=$('chartScroll')?.scrollLeft||0;render();if($('chartScroll'))$('chartScroll').scrollLeft=scroll}
+function setAllSeries(show){trendHidden[trendView]=new Set(show?[]:db.settings.symptoms.map(s=>s.id));saveTrendPrefs();redrawTrend()}
+
 const chartColors=['#6749a0','#057e87','#d34f36','#3764b4','#478238','#af397d','#9a6213','#40566b','#049b72','#bb5b05','#963ec0','#be3457','#3183bb','#687c10','#8d5847','#24586f','#c64e8f','#7b72c7'];
 const bleedColors=['#efedf1','#f3cddd','#eeb1c8','#d984a9','#b95686','#87395f'];
 const dashPatterns=['','7 3','2 3','9 3 2 3'];
@@ -32,11 +48,11 @@ function symptomColor(id){return chartColors[id]||`hsl(${(id*137.508+22)%360} 64
 function symptomDash(id){return dashPatterns[id%dashPatterns.length]}
 function avg(a){return a.length?(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1):'—'}
 function monthLabel(m){return parse(m+'-01').toLocaleDateString(undefined,{month:'long',year:'numeric'})}
-function monthData(m=trendMonth){
+function monthData(m=trendMonth,view=trendView){
   const first=parse(m+'-01'), count=new Date(first.getFullYear(),first.getMonth()+1,0).getDate();
   const days=Array.from({length:count},(_,i)=>dateKey(new Date(first.getFullYear(),first.getMonth(),i+1)));
   const records=days.map(d=>db.entries[d]||null);
-  return {m,days,records,entries:records.filter(Boolean),notes:days.flatMap((d,i)=>records[i]?.notes?.trim()?[{d,note:records[i].notes}]:[]),series:db.settings.symptoms.filter(s=>!hiddenSeries.has(s.id)).map(s=>({...s,color:symptomColor(s.id),dash:symptomDash(s.id)}))};
+  return {m,view,days,records,entries:records.filter(Boolean),notes:days.flatMap((d,i)=>records[i]?.notes?.trim()?[{d,note:records[i].notes}]:[]),series:db.settings.symptoms.filter(s=>!trendHidden[view].has(s.id)).map(s=>({...s,color:symptomColor(s.id),dash:symptomDash(s.id)}))};
 }
 function monthOptions(){
   const keys=[...new Set([dateKey().slice(0,7),trendMonth,...dates().map(d=>d.slice(0,7))])].sort().reverse();
@@ -45,8 +61,7 @@ function monthOptions(){
 function setTrendMonth(m){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m))return;trendMonth=m;selectedNote=null;render()}
 function moveTrendMonth(n){let d=parse(trendMonth+'-01');d.setMonth(d.getMonth()+n);setTrendMonth(dateKey(d).slice(0,7))}
 function toggleSeries(id){
-  if(hiddenSeries.has(id))hiddenSeries.delete(id);else hiddenSeries.add(id);
-  const scroll=$('chartScroll')?.scrollLeft||0;render();if($('chartScroll'))$('chartScroll').scrollLeft=scroll;
+  if(!db.settings.symptoms.some(s=>s.id===id))return;const hidden=trendHidden[trendView];if(hidden.has(id))hidden.delete(id);else hidden.add(id);saveTrendPrefs();redrawTrend();
 }
 function notesForDay(d){
   if(locked)return;
@@ -104,6 +119,85 @@ function chartSVG(data,interactive=true){
   parts.push(`<text x="${(W+left-right)/2}" y="369" text-anchor="middle" font-size="13" font-weight="bold" fill="#302b39">Day of ${esc(monthLabel(data.m))}</text><text x="${left}" y="397" font-size="12" fill="#61586b">Period: shaded column / pink bar; 1 = first day. Bleeding: 0 none · S spotting · L light · M moderate · H heavy · VH very heavy · – unrecorded.</text><text x="${left}" y="416" font-size="12" fill="#61586b">! = daily note / side effect. Missing ratings break lines. Overlapping equal ratings are slightly offset for visibility.</text></svg>`);
   return parts.join('');
 }
+const severityColors=['#e7ede5','#d6c6e3','#ae94c4','#695180'];
+const severityLabels=['None','Mild','Moderate','Severe'];
+const validScore=v=>Number.isInteger(v)&&v>=0&&v<=3;
+function heatCell(e,id){
+  const val=e?.scores?.[id];
+  return validScore(val)?{color:severityColors[val],label:severityLabels[val]}:{color:'#fff',label:'Not recorded'};
+}
+function periodDayLabel(e){
+  return e?.period==='Period'?(e.periodStart?'First day of period':'Period day'):
+    e?.period&&e.period!=='Unsure'?e.period:'Period status unknown';
+}
+// The single Period row encodes the recorded bleeding amount, including
+// spotting outside a period. Date headers independently identify period days.
+function heatPeriod(e){
+  const b=levels.indexOf(e?.bleed);
+  return {color:b<0?'#fff':bleedColors[b],label:periodDayLabel(e)+'; '+(b<0?'Bleeding amount not recorded':'Bleeding: '+levels[b])};
+}
+function heatmapHTML(data){
+  const cell=(c,d,what)=>`<td style="background:${c.color}" title="${esc(d+': '+what+' — '+c.label)}" aria-label="${esc(d+': '+what+' — '+c.label)}">&nbsp;</td>`;
+  const row=(name,fn,cls='')=>`<tr class="${cls}"><th scope="row">${esc(name)}</th>${data.days.map((d,i)=>cell(fn(data.records[i]),d,name)).join('')}</tr>`;
+  const labels=data.days.map((d,i)=>{const e=data.records[i];return `<th scope="col" class="${e?.period==='Period'?'period-date'+(e.periodStart?' period-start-date':''):''}" title="${esc(d+': '+periodDayLabel(e))}">${i+1}</th>`}).join('');
+  const notes=`<tr class="heat-notes"><th scope="row">Notes</th>${data.days.map((d,i)=>`<td>${data.records[i]?.notes?.trim()?`<button class="heat-note" aria-label="Read note for ${d}" title="Read note for ${d}" onclick="notesForDay('${d}')">!</button>`:'&nbsp;'}</td>`).join('')}</tr>`;
+  return `<table class="heat-table" aria-label="Daily symptom heatmap for ${esc(monthLabel(data.m))}"><thead><tr><th scope="col">Day</th>${labels}</tr></thead><tbody>${data.series.map(s=>row(s.name,e=>heatCell(e,s.id))).join('')}${row('Period',heatPeriod,'heat-period')}${notes}</tbody></table>`;
+}
+function heatLegendHTML(){
+  const swatch=(c,label)=>`<span><i aria-hidden="true" style="background:${c}"></i>${esc(label)}</span>`;
+  return `<div class="heat-legend" aria-label="Symptom severity legend">${severityColors.map((c,i)=>swatch(c,severityLabels[i])).join('')}${swatch('#fff','Not recorded')}</div><div class="heat-legend bleeding-key" aria-label="Period bleeding amount legend">${levels.map((l,i)=>swatch(bleedColors[i],l)).join('')}${swatch('#fff','Not recorded')}</div><small>The Period row shows bleeding amount, including spotting between periods. Pink dates mark recorded period days; an outlined pink date marks the first day.</small>`;
+}
+// Wrap long custom symptom names rather than clipping or shortening them in PDFs.
+function heatLabelLines(s){
+  let lines=[],line='';
+  for(const w of String(s).split(/\s+/)){
+    const chunks=Array.from(w.match(/.{1,22}/gu)||['']);
+    for(const c of chunks){
+      if(line&&(line+' '+c).length>22){lines.push(line);line=''}
+      line+=(line?' ':'')+c;
+    }
+  }
+  if(line)lines.push(line);return lines.length?lines:[''];
+}
+function heatRowHeight(s){return Math.max(30,heatLabelLines(s.name).length*15+12)}
+function heatmapHeight(data){return 189+data.series.reduce((n,s)=>n+heatRowHeight(s),0)}
+function heatmapPages(data){
+  const pages=[];let group=[],height=189;
+  // Maintain readable, full-width date columns on landscape PDF pages.
+  for(const s of data.series){const h=heatRowHeight(s);if(group.length&&height+h>590){pages.push({...data,series:group});group=[];height=189}group.push(s);height+=h;}
+  pages.push({...data,series:group});return pages;
+}
+function heatmapSVG(data){
+  const W=1180,H=heatmapHeight(data),left=218,right=16,step=(W-left-right)/data.days.length;
+  const x=i=>left+i*step,cx=i=>x(i)+step/2;
+  let y=34,parts=[`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Arial, sans-serif" role="img" aria-label="Monthly symptom heatmap"><rect width="${W}" height="${H}" fill="#fff"/><text x="10" y="22" font-weight="bold" font-size="13" fill="#302b39">Symptom / day</text>`];
+  data.days.forEach((d,i)=>{
+    if(data.records[i]?.period==='Period')parts.push(`<rect x="${x(i)+1}" y="3" width="${step-2}" height="25" rx="3" fill="#f9e6ed" ${data.records[i].periodStart?'stroke="#a84876" stroke-width="1.8"':''}/>`);
+    parts.push(`<text x="${cx(i)}" y="20" text-anchor="middle" font-size="13" font-weight="bold" fill="#302b39">${i+1}</text>`);
+  });
+  function row(name,height,fn){
+    const labels=heatLabelLines(name),first=y+(height-(labels.length-1)*15)/2+4;
+    labels.forEach((s,i)=>parts.push(`<text x="10" y="${first+i*15}" fill="#302b39" font-size="13">${esc(s)}</text>`));
+    data.days.forEach((d,i)=>{
+      const c=fn(data.records[i]);
+      parts.push(`<rect x="${x(i)+1}" y="${y+1}" width="${step-2}" height="${height-2}" rx="3" fill="${c.color}" stroke="#ded8e2" stroke-width=".7"><title>${esc(d+': '+name+' — '+c.label)}</title></rect>`);
+    });y+=height;
+  }
+  for(const s of data.series)row(s.name,heatRowHeight(s),e=>heatCell(e,s.id));
+  row('Period',29,heatPeriod);
+  parts.push(`<text x="10" y="${y+19}" font-size="13" fill="#302b39">Notes</text>`);
+  data.days.forEach((d,i)=>{if(data.records[i]?.notes?.trim())parts.push(`<circle cx="${cx(i)}" cy="${y+14}" r="10" fill="#433751"/><text x="${cx(i)}" y="${y+18}" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">!</text>`)});y+=39;
+  parts.push(`<text x="10" y="${y+12}" font-size="12" font-weight="bold" fill="#302b39">Severity</text>`);
+  severityColors.forEach((c,i)=>{let xx=85+i*125;parts.push(`<rect x="${xx}" y="${y}" width="20" height="18" rx="3" fill="${c}" stroke="#ddd3e0"/><text x="${xx+26}" y="${y+13}" font-size="12" fill="#302b39">${severityLabels[i]}</text>`)});
+  parts.push(`<rect x="585" y="${y}" width="20" height="18" rx="3" fill="#fff" stroke="#ddd3e0"/><text x="611" y="${y+13}" font-size="12" fill="#61586b">Not recorded</text>`);y+=27;
+  parts.push(`<text x="10" y="${y+12}" font-size="12" font-weight="bold" fill="#302b39">Period flow</text>`);
+  levels.forEach((l,i)=>{let xx=85+i*155;parts.push(`<rect x="${xx}" y="${y}" width="23" height="18" rx="3" fill="${bleedColors[i]}" stroke="#ddd3e0"/><text x="${xx+29}" y="${y+13}" font-size="12" fill="#302b39">${esc(l)}</text>`)});
+  parts.push(`<rect x="1015" y="${y}" width="23" height="18" rx="3" fill="#fff" stroke="#ddd3e0"/><text x="1044" y="${y+13}" font-size="12" fill="#61586b">Not recorded</text>`);
+  y+=30;
+  parts.push(`<text x="10" y="${y+10}" font-size="12" fill="#61586b">Period row = recorded bleeding amount, including spotting. Pink dates = period days; outlined pink date = first day.</text><text x="10" y="${y+27}" font-size="12" fill="#61586b">! = note / side effect; see dated notes in report. This is recorded information, not an ovulation predictor.</text></svg>`);
+  return parts.join('');
+}
+
 function monthStats(data){
   const es=data.entries;
   const sleep=es.filter(e=>e.sleep!==''&&Number.isFinite(Number(e.sleep))).map(e=>Number(e.sleep));
@@ -112,9 +206,11 @@ function monthStats(data){
 }
 function clearReportFile(){reportGeneration++;reportFile=null;if(reportURL){const old=reportURL;reportURL=null;setTimeout(()=>URL.revokeObjectURL(old),60000)}}
 function report(){
-  const data=monthData(),stats=monthStats(data),symLegend=db.settings.symptoms.map(s=>`<button class="series-toggle ${hiddenSeries.has(s.id)?'series-off':''}" aria-pressed="${!hiddenSeries.has(s.id)}" onclick="toggleSeries(${s.id})"><svg class="series-swatch" width="24" height="12" viewBox="0 0 24 12" aria-hidden="true"><line x1="1" y1="6" x2="23" y2="6" stroke="${symptomColor(s.id)}" stroke-width="3" stroke-dasharray="${symptomDash(s.id)}"/></svg>${esc(s.name)}${s.hidden?' (hidden in journal)':''}</button>`).join('');
+  const data=monthData(),stats=monthStats(data),heat=trendView==='heatmap',hidden=trendHidden[trendView],symLegend=db.settings.symptoms.map(s=>`<label class="series-check"><input type="checkbox" ${!hidden.has(s.id)?'checked':''} onchange="toggleSeries(${s.id})">${heat?'':`<svg class="series-swatch" width="24" height="12" viewBox="0 0 24 12" aria-hidden="true"><line x1="1" y1="6" x2="23" y2="6" stroke="${symptomColor(s.id)}" stroke-width="3" stroke-dasharray="${symptomDash(s.id)}"/></svg>`}<span>${esc(s.name)}${s.hidden?' (hidden in journal)':''}</span></label>`).join('');
+  const viewLabel=heat?'Heatmap':'Line graph';
+  const selector=`<div class="view-switch" role="group" aria-label="Trend view"><button class="${heat?'active':''}" aria-pressed="${heat}" onclick="setTrendView('heatmap')">Heatmap</button><button class="${!heat?'active':''}" aria-pressed="${!heat}" onclick="setTrendView('line')">Line graph</button></div><button class="choose-symptoms" aria-expanded="${selectorOpen[trendView]}" onclick="toggleSelector()">Choose symptoms <span>${data.series.length}/${db.settings.symptoms.length} ${selectorOpen[trendView]?'▴':'▾'}</span></button>${selectorOpen[trendView]?`<div class="selector-panel"><div class="selector-actions"><button onclick="setAllSeries(true)">Select all</button><button onclick="setAllSeries(false)">Clear all</button></div><div class="series-legend">${symLegend}</div></div>`:''}`;
   const priorNote=selectedNote&&data.notes.find(n=>n.d===selectedNote);
-  return `<section><h2>Monthly wellness report</h2><div class="month-control no-print"><button aria-label="Previous month" onclick="moveTrendMonth(-1)">‹</button><select aria-label="Report month" onchange="setTrendMonth(this.value)">${monthOptions()}</select><button aria-label="Next month" onclick="moveTrendMonth(1)">›</button></div><p><b>${esc(monthLabel(data.m))}</b> · ${data.entries.length} of ${data.days.length} days recorded</p><div class="report-metrics"><div><small>Average sleep</small><strong>${stats.sleep} hrs</strong></div><div><small>Period days</small><strong>${stats.periodDays}</strong></div></div><p>Estrogel: ${stats.est}<br>Progesterone: ${stats.prog}</p><small>Unrecorded medication statuses are excluded.</small></section><section><h2>Symptom, cycle & bleeding trends</h2><p class="muted">Daily ratings (0–3) on one graph. Scroll horizontally to see the full month. Tap a legend item to hide or show its symptom.</p><div class="series-legend">${symLegend}</div>${data.entries.length?'':'<p class="muted">No saved entries for this month yet.</p>'}<div class="chart-scroll" id="chartScroll" tabindex="0" aria-label="Scrollable daily trends chart">${chartSVG(data)}</div><div id="chartNote" tabindex="-1" class="chart-note" ${priorNote?'':'hidden'}>${priorNote?`<b>${esc(priorNote.d)}</b><p class="note-text">${esc(priorNote.note)}</p><button onclick="openDay('${priorNote.d}')">Open journal entry</button>`:''}</div><small>Tap a ! marker to see that day's note. Only recorded bleeding is shown. Equal scores are slightly offset for readability; recorded ratings do not change. This chart does not predict ovulation.</small><button id="makeGraphPdf" class="wide primary no-print" onclick="preparePDF('graph')">Create graph PDF</button><div id="graphPdfResult" class="no-print" role="status"><small>Download the daily chart, color legend and dated notes for this month.</small></div></section><section><h2>Bleeding & notes</h2><div class="bleeding-summary">${stats.bleeding.map((b,i)=>`<div><span class="bleed-dot" style="background:${bleedColors[i]}"></span>${b.l}: <b>${b.count}</b></div>`).join('')}</div><p>Unrecorded bleeding amount: ${stats.unknownBleed} saved days. Period days: ${stats.periodDays}.</p>${data.notes.map(n=>`<div class="note-row"><b>${n.d}</b><p class="note-text">${esc(n.note)}</p></div>`).join('')||'<p class="muted">No notes recorded this month.</p>'}<button id="makePdf" class="primary wide no-print" onclick="preparePDF()">Create PDF report</button><div id="pdfResult" class="no-print" role="status"><small>Creates an actual PDF file with the selected month, visible symptom lines, bleeding, notes, and overall cycle and dosage history. No print dialog needed.</small></div></section>`;
+  return `<section><h2>Monthly wellness report</h2><div class="month-control no-print"><button aria-label="Previous month" onclick="moveTrendMonth(-1)">‹</button><select aria-label="Report month" onchange="setTrendMonth(this.value)">${monthOptions()}</select><button aria-label="Next month" onclick="moveTrendMonth(1)">›</button></div><p><b>${esc(monthLabel(data.m))}</b> · ${data.entries.length} of ${data.days.length} days recorded</p><div class="report-metrics"><div><small>Average sleep</small><strong>${stats.sleep} hrs</strong></div><div><small>Period days</small><strong>${stats.periodDays}</strong></div></div><p>Estrogel: ${stats.est}<br>Progesterone: ${stats.prog}</p><small>Unrecorded medication statuses are excluded.</small></section><section><h2>Symptom, cycle & bleeding trends</h2>${selector}<p class="muted trend-help">${heat?'Daily severity by symptom; darker cells mean more severe.':'Compare selected symptoms on a shared 0–3 scale.'} Swipe horizontally to see the full month.</p>${data.entries.length?'':'<p class="muted">No saved entries for this month yet.</p>'}${data.series.length?'':'<p class="muted">No symptoms selected. Choose symptoms to show ratings. Period, bleeding and notes remain visible.</p>'}<div class="chart-scroll ${heat?'heat-scroll':''}" id="chartScroll" tabindex="0" aria-label="Scrollable daily trends chart">${heat?heatmapHTML(data):chartSVG(data)}</div>${heat?heatLegendHTML():''}<div id="chartNote" tabindex="-1" class="chart-note" ${priorNote?'':'hidden'}>${priorNote?`<b>${esc(priorNote.d)}</b><p class="note-text">${esc(priorNote.note)}</p><button onclick="openDay('${priorNote.d}')">Open journal entry</button>`:''}</div><small>Tap a ! marker to see that day's note. ${heat?'White outlined cells mean not recorded, rather than no symptoms or bleeding.':'Equal scores are slightly offset for readability; recorded ratings do not change.'} Only recorded bleeding is shown. This chart does not predict ovulation.</small><button id="makeGraphPdf" class="wide primary no-print" onclick="preparePDF('graph')">Create ${viewLabel.toLowerCase()} PDF</button><div id="graphPdfResult" class="no-print" role="status"><small>Exports the selected month and displayed symptoms, with period, bleeding and dated notes.</small></div></section><section><h2>Bleeding & notes</h2><div class="bleeding-summary">${stats.bleeding.map((b,i)=>`<div><span class="bleed-dot" style="background:${bleedColors[i]}"></span>${b.l}: <b>${b.count}</b></div>`).join('')}</div><p>Unrecorded bleeding amount: ${stats.unknownBleed} saved days. Period days: ${stats.periodDays}.</p>${data.notes.map(n=>`<div class="note-row"><b>${n.d}</b><p class="note-text">${esc(n.note)}</p></div>`).join('')||'<p class="muted">No notes recorded this month.</p>'}<button id="makePdf" class="primary wide no-print" onclick="preparePDF()">Create PDF report</button><div id="pdfResult" class="no-print" role="status"><small>Creates an actual PDF file with the selected month, the active chart, selected symptoms, bleeding, notes, and overall cycle and dosage history. No print dialog needed.</small></div></section>`;
 }
 
 /* Render a genuine multi-page PDF locally, without window.print() or a CDN.
@@ -151,7 +247,7 @@ async function buildReportPDF(data,doses,cycleStarts,graphOnly=false){
     canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');
     ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#695180';ctx.fillRect(0,0,W,10);
     line('CycliK',M,68,'bold 38px Arial','#695180');line('Wellness comes full circle.',M,102,'italic 23px Arial','#806399');
-    line(monthLabel(data.m)+(graphOnly?'  ·  Daily trends graph':'  ·  Monthly wellness report'),M,150,'bold 28px Arial');ctx.strokeStyle='#dfd6e6';ctx.beginPath();ctx.moveTo(M,170);ctx.lineTo(W-M,170);ctx.stroke();y=210;
+    line(monthLabel(data.m)+(graphOnly?'  ·  '+(data.view==='heatmap'?'Symptom heatmap':'Daily line graph'):'  ·  Monthly wellness report — '+(data.view==='heatmap'?'Heatmap':'Line graph')),M,150,'bold 28px Arial');ctx.strokeStyle='#dfd6e6';ctx.beginPath();ctx.moveTo(M,170);ctx.lineTo(W-M,170);ctx.stroke();y=210;
   }
   async function finishPage(){
     page++;line('CycliK  ·  Private health journal',M,H-50,'20px Arial','#695180');
@@ -178,7 +274,16 @@ async function buildReportPDF(data,doses,cycleStarts,graphOnly=false){
   }
   async function heading(title){await ensure(85);y+=14;await para(title,{font:'bold 29px Arial',color:'#695180',lh:38,after:8})}
   startPage();let stats=monthStats(data);
-  await para(data.entries.length+' of '+data.days.length+' days recorded. Daily ratings use 0–3; lower means less severe.',{font:'23px Arial',lh:30});
+  await para(data.entries.length+' of '+data.days.length+' days recorded. '+(data.view==='heatmap'?'Darker colours indicate greater severity.':'Daily ratings use 0–3; lower means less severe.'),{font:'23px Arial',lh:30});
+  if(data.view==='heatmap'){
+    const pages=heatmapPages(data),cw=W-M*2;
+    for(let i=0;i<pages.length;i++){
+      const heat=pages[i],ch=cw*heatmapHeight(heat)/1180;
+      if(i>0){await finishPage();startPage()}
+      if(pages.length>1)await para('Heatmap · symptom rows '+(1+pages.slice(0,i).reduce((n,p)=>n+p.series.length,0))+'–'+pages.slice(0,i+1).reduce((n,p)=>n+p.series.length,0)+' of '+data.series.length,{font:'22px Arial',lh:28,after:3});
+      await ensure(ch+25);const chart=await imageFromSVG(heatmapSVG(heat));ctx.drawImage(chart,M,y,cw,ch);y+=ch+18;
+    }
+  }else{
   const chart=await imageFromSVG(chartSVG(data,false)),cw=W-M*2,ch=cw*430/1180;
   await ensure(ch+35);ctx.drawImage(chart,M,y,cw,ch);y+=ch+18;
   await para('Symptom legend — displayed series only; averages use recorded scores.',{font:'bold 23px Arial',lh:30,after:6});
@@ -194,6 +299,7 @@ async function buildReportPDF(data,doses,cycleStarts,graphOnly=false){
       ctx.strokeStyle=g.s.color;ctx.lineWidth=5;ctx.setLineDash(g.s.dash?g.s.dash.split(' ').map(Number):[]);ctx.beginPath();ctx.moveTo(M+j*legW,y-9);ctx.lineTo(M+j*legW+21,y-9);ctx.stroke();ctx.setLineDash([]);
       g.lines.forEach((t,k)=>line(t,M+j*legW+27,y+k*29,legFont));
     });y+=ht;
+  }
   }
   if(!data.series.length)await para('No symptom series selected.');
   if(!graphOnly){
@@ -230,7 +336,7 @@ async function preparePDF(kind='report'){
   try{
     const blob=await buildReportPDF(data,doses,cycleStarts,graphOnly);
     if(locked||generation!==reportGeneration||tab!=='Trends')return;
-    const name='CycliK-'+(graphOnly?'graph-':'report-')+data.m+'.pdf';
+    const name='CycliK-'+(graphOnly?(data.view==='heatmap'?'heatmap-':'line-graph-'):'report-'+data.view+'-')+data.m+'.pdf';
     reportFile=new File([blob],name,{type:'application/pdf'});reportURL=URL.createObjectURL(blob);
     let share=false;try{share=!!navigator.canShare?.({files:[reportFile]})}catch{}
     output.innerHTML=`<p><b>PDF ready</b> · ${esc(name)}</p><a class="pdf-link" href="${reportURL}" download="${name}">Download PDF</a>${share?'<button class="wide" onclick="sharePDF()">Share / Save to Files</button>':''}<p><a href="${reportURL}" target="_blank" rel="noopener">Open PDF in a new tab</a></p><small>On iPhone, use Share → Save to Files (or Print from the PDF viewer). Save privately; the PDF contains your health information.</small>`;
