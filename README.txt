@@ -1,4 +1,4 @@
-CycliK 1.2.1
+CycliK 1.3.0
 Wellness comes full circle.
 Personal hormone, cycle & wellness journal
 Upload the six app files to your GitHub Pages repository root. Open the HTTPS URL in Safari and use Share > Add to Home Screen. If updating, back up first and close/reopen after deployment. Do not upload your backups to GitHub.
@@ -15,3 +15,9 @@ Version 1.1.3: New entries default to None for bleeding amount. Existing entries
 Version 1.2.0: Branding and icons updated. Keep the same repository URL and storage keys. Existing iOS home screen icons may retain old branding. Back up before any reinstall.
 
 Version 1.2.1: K Orbit icon update; app functionality and storage unchanged.
+
+Version 1.3.0 — Monthly daily symptom graph and PDF report. Before uploading, export and securely save a JSON backup from the installed app. Keep your existing GitHub Pages URL and app installation; do not delete the app or clear website data. Replace index.html, app.js and sw.js together (README optional). All journal and passkey storage keys and the original schema are unchanged. No migration or automatic rewrite of existing entries is performed.
+Trends: select a calendar month, swipe horizontally across the graph, tap legend items to show/hide individual symptom lines, and tap ! on a day to read notes. Pink columns and the period row show explicitly recorded period days; the separate bleeding row shows amount. Missing ratings are not zero. The monthly summary, chart and notes share the selected month. Cycle lengths and dosage history remain all-time. The first recorded period alone does not calculate a full cycle length.
+PDF: tap Create PDF report, then Download PDF, Share / Save to Files (if supported), or Open PDF in a new tab. The local PDF includes the monthly chart (visible series), notes and all-time cycle/dose history. Use the viewer's Share or Print functions if desired. PDF pages are images, not searchable text. Keep reports and backup files private. No network or external PDF service is used.
+
+Graph-only PDF: tap Create graph PDF in Trends. This landscape PDF contains the selected month’s daily chart, visible symptom legend and full dated notes. The separate monthly report PDF also includes the monthly summary and all-time cycle/dose history.
